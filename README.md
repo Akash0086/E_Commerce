@@ -1,150 +1,116 @@
-# 🛍️ Nexora — Enterprise E-Commerce Platform
+# Nexora E-Commerce Platform
 
-[![Node.js](https://img.shields.io/badge/Node.js-v22.x-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
-[![Express.js](https://img.shields.io/badge/Express.js-v5.x-000000?logo=express&logoColor=white)](https://expressjs.com/)
-[![React](https://img.shields.io/badge/React-v19.x-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![Vite](https://img.shields.io/badge/Vite-v8.x-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/)\
-[![MongoDB](https://img.shields.io/badge/MongoDB-Atlas%20%2F%20v7+-47A248?logo=mongodb&logoColor=white)](https://www.mongodb.com/)
-[![Stripe](https://img.shields.io/badge/Stripe-Payment%20Intents-008CDD?logo=stripe&logoColor=white)](https://stripe.com/)
-[![License](https://img.shields.io/badge/License-ISC-blue.svg)](LICENSE)
+Nexora is a full-stack e-commerce web application built with Node.js, Express, MongoDB, and React. It handles user authentication, product browsing and search, cart management, wishlists, order tracking, admin catalog management, and payments through Stripe or Cash on Delivery (COD).
 
-Nexora is a full-stack, enterprise-grade e-commerce application built on a **unified MongoDB** data layer, managing all application entities — users, products, carts, orders, payments, and wishlists — within a single, scalable document store. Designed for real-world resilience, Nexora features **ACID-compliant distributed order placement**, **atomic inventory reservation**, **Stripe Payment Intent integrations with idempotency deduplication**, and a modern, responsive **React 19 SPA**.
+## Table of Contents
 
----
-
-## 📑 Table of Contents
-
-- [Project Overview](#-project-overview)
-- [Key Features](#-key-features)
-- [Tech Stack](#-tech-stack)
-- [System Architecture](#-system-architecture)
-- [High-Level Data Flow](#-high-level-data-flow)
-- [Repository Structure](#-repository-structure)
-- [Database Architecture](#-database-architecture)
-- [Getting Started](#-getting-started)
+- [Overview](#overview)
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [Architecture and Data Flow](#architecture-and-data-flow)
+- [Project Structure](#project-structure)
+- [Database Models](#database-models)
+- [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
   - [Installation](#installation)
   - [Environment Variables](#environment-variables)
   - [Running Locally](#running-locally)
-  - [Docker Setup](#docker-setup)
-- [API Overview](#-api-overview)
-- [Security Architecture](#-security-architecture)
-- [Performance & Scalability](#-performance--scalability)
-- [Testing Strategy](#-testing-strategy)
-- [Known Issues & Code Smells](#-known-issues--code-smells)
-- [Roadmap & Enhancements](#-roadmap--enhancements)
-- [Contributing](#-contributing)
-- [License](#-license)
-- [Supplementary Documentation](#-supplementary-documentation)
+- [API Endpoints](#api-endpoints)
+- [Security Notes](#security-notes)
+- [Known Issues](#known-issues)
+- [License](#license)
+- [Additional Documentation](#additional-documentation)
 
 ---
 
-## 🌟 Project Overview
+## Overview
 
-Modern e-commerce platforms require a database that balances flexible schema design with strong transactional guarantees. Nexora solves this by consolidating all application data into a **single MongoDB** instance:
+All application data (users, products, carts, orders, payments, wishlists, reviews, and processed Stripe webhook events) lives in a single MongoDB database.
 
-1. **Unified Document Store (MongoDB)**: Manages user identities, authentication credentials, product catalogs, transient shopping carts, immutable order snapshots, Stripe payment event logs, and user wishlists.
-2. **Resilient Transaction Engine**: Guarantees zero stock overselling by leveraging MongoDB multi-document transactions with conditional atomic decrement queries (`stock >= quantity`), coupled with a cryptographically enforced Stripe webhook idempotency engine.
-
----
-
-## ✨ Key Features
-
-### 🛒 Customer Experience
-- **Interactive Catalog**: Paginated product catalog with category-based filtering, regex-based keyword search, and ASC/DESC multi-field sorting.
-- **Dynamic Shopping Cart**: Real-time server-synchronized cart with automatic stale-product cleanup (purges deleted products upon cart fetch).
-- **Dual Payment Channels**: Seamless checkout using **Stripe Elements** (Card, Net Banking, UPI, Wallets) or **Cash on Delivery (COD)**.
-- **Idempotent Checkout**: Client-side UUID generation (`checkoutAttemptId`) ensuring network retries never double-charge or create duplicate orders.
-- **Self-Service Order Management**: Track real-time order progression (`pending` → `processing` → `shipped` → `delivered`) with automated stock restoration upon cancellation.
-- **Customer Wishlist**: Persistent product bookmarking with instant add/remove toggling.
-- **User Profile Management**: Authenticated profile viewing and contact detail updates.
-
-### 🛡️ Administrative Portal
-- **Catalog Management**: Create, update, soft-activate, and deactivate inventory with validation guards.
-- **Order Pipeline Control**: Enforce state transition rules (e.g., `pending` → `processing` → `shipped` → `delivered`, preventing illegal state skips).
-- **Inventory Oversight**: Real-time stock visibility and management.
-
-### ⚙️ Engineering & Distributed Systems Highlights
-- **Stripe Webhook Idempotency**: `ProcessedEvent` collection enforces single-execution semantics for out-of-order and duplicate webhook events.
-- **Atomic Concurrency Protection**: Inventory stock is reserved inside an active database transaction; failed charges or cancellations automatically trigger compensating stock replenishments.
-- **Price & Metadata Snapshotting**: Orders store exact product price snapshots at time-of-purchase, isolating historic records from future catalog price edits.
-- **Stateless Session Security**: JWT authentication packaged in HTTP-Only, SameSite cookies to mitigate XSS and token exfiltration attacks.
+Order placement runs inside MongoDB multi-document transactions. Stock is checked and decremented atomically during checkout so concurrent orders cannot oversell inventory. Stripe webhooks are deduplicated using a `ProcessedEvent` collection to prevent duplicate processing on retries.
 
 ---
 
-## 🛠️ Tech Stack
+## Features
+
+### Storefront
+- Product catalog with pagination, category filters, keyword search, and sorting
+- Product detail pages with image galleries and stock availability
+- Server-synced shopping cart that filters out deactivated or deleted items on fetch
+- Checkout with shipping address validation and support for Stripe Elements or Cash on Delivery
+- Idempotent checkout attempts using client-generated `checkoutAttemptId` values
+- Order history and order detail views (`pending` -> `processing` -> `shipped` -> `delivered`, plus cancellation with stock restoration)
+- Wishlist for saving products
+- User registration, login, and profile updates
+
+### Admin Panel
+- Create, edit, activate, and deactivate products
+- View all customer orders and update order statuses along valid transitions
+- Manage product stock and catalog visibility
+
+---
+
+## Tech Stack
 
 ### Frontend
-| Technology | Version | Purpose |
-| :--- | :--- | :--- |
-| [React](https://react.dev/) | `19.2.8` | Component-based UI library |
-| [Vite](https://vitejs.dev/) | `8.2.0` | Ultra-fast build tool and dev server |
-| [React Router](https://reactrouter.com/) | `7.18.2` | Client-side routing and protected route guards |
-| [@stripe/react-stripe-js](https://stripe.com/docs/stripe-js/react) | `6.9.0` | Secure Stripe Elements payment UI components |
-| [@stripe/stripe-js](https://stripe.com/docs/js) | `9.15.0` | Stripe client-side SDK loader |
-| [Axios](https://axios-http.com/) | `1.19.0` | Promise-based HTTP client configured with credentials |
-| [CSS3](https://developer.mozilla.org/en-US/docs/Web/CSS) | Native | Modular, scoped BEM-like styling system |
+- React 19
+- Vite 8
+- React Router 7
+- Axios
+- Stripe (`@stripe/react-stripe-js`, `@stripe/stripe-js`)
+- Plain CSS
 
 ### Backend
-| Technology | Version | Purpose |
-| :--- | :--- | :--- |
-| [Node.js](https://nodejs.org/) | `22.x` | Modern JavaScript runtime (ES Modules native) |
-| [Express.js](https://expressjs.com/) | `5.2.1` | Next-generation minimalist web framework |
-| [Mongoose](https://mongoosejs.com/) | `9.9.3` | Object Data Modeling (ODM) for MongoDB |
-| [Stripe SDK](https://github.com/stripe/stripe-node) | `22.3.0` | Server-side Stripe API client |
-| [JSON Web Token (JWT)](https://jwt.io/) | `9.0.3` | Cryptographic session tokens |
-| [Bcrypt](https://github.com/kelektiv/node.bcrypt.js) | `6.0.0` | Salted password hashing (cost factor 10) |
-| [Cookie-Parser](https://github.com/expressjs/cookie-parser) | `1.4.7` | HTTP request cookie deserialization middleware |
-| [CORS](https://github.com/expressjs/cors) | `2.8.6` | Cross-Origin Resource Sharing control |
-| [Dotenv](https://github.com/motdotla/dotenv) | `17.4.2` | Runtime environment configuration loader |
-
-### Infrastructure & Databases
-| Technology | Role |
-| :--- | :--- |
-| **MongoDB 7.0+** | Unified store for users, catalogs, orders, carts, wishlists, and webhook idempotency events |
-| **Docker & Docker Compose** | Containerized local environment orchestrating Node.js and MongoDB |
+- Node.js (ES Modules)
+- Express 5
+- MongoDB & Mongoose 9
+- Stripe Node SDK
+- JSON Web Tokens (`jsonwebtoken`) & `cookie-parser`
+- `bcrypt` for password hashing
+- `cors` & `dotenv`
 
 ---
 
-## 🏛️ System Architecture
+## Architecture and Data Flow
+
+### System Overview
 
 ```mermaid
 graph TB
-    subgraph Client ["Client Tier (Browser)"]
-        UI["React 19 SPA (Vite)"]
-        StripeElem["Stripe Elements Hosted Form"]
+    subgraph Client ["Browser"]
+        UI["React SPA (Vite)"]
+        StripeElem["Stripe Elements"]
     end
 
-    subgraph Gateway ["Application Gateway & Middleware"]
-        CORS["CORS (withCredentials: true)"]
-        RawBody["Stripe Webhook Raw Parser"]
-        JSONBody["Express JSON Parser"]
-        AuthMid["JWT Cookie Auth Guard"]
-        AdminMid["RBAC Admin Guard"]
+    subgraph Middleware ["Express Middleware"]
+        CORS["CORS (credentials: true)"]
+        RawBody["Raw Body Parser (/payments/webhook)"]
+        JSONBody["JSON & Cookie Parsers"]
+        AuthMid["JWT Cookie Auth"]
+        AdminMid["Admin Role Check"]
     end
 
-    subgraph Services ["Application Layer (Node 22 / Express 5)"]
-        UserCtrl["User & Auth Controller"]
-        ProdCtrl["Product Catalog Controller"]
-        CartCtrl["Cart Controller"]
-        OrderSvc["Order Service (ACID Transactions)"]
-        PayCtrl["Payment & Webhook Controller"]
-        WishCtrl["Wishlist Controller"]
+    subgraph Controllers ["Backend Routes & Controllers"]
+        UserCtrl["Users / Auth"]
+        ProdCtrl["Products"]
+        CartCtrl["Cart"]
+        OrderSvc["Orders (MongoDB Transactions)"]
+        PayCtrl["Payments & Webhooks"]
+        WishCtrl["Wishlist"]
     end
 
-    subgraph DataTier ["MongoDB Persistence Layer"]
-        UserCol[("MongoDB: Users Collection<br/>(Credentials, Roles, Profiles)")]
-        CommerceCol[("MongoDB: Commerce Collections<br/>(Products, Carts, Orders,<br/>Payments, Wishlists, Events)")]
+    subgraph DB ["MongoDB"]
+        Collections[("Users, Products, Carts, Orders, Payments, Wishlists, ProcessedEvents")]
     end
 
-    subgraph External ["External Third-Party APIs"]
-        StripeAPI["Stripe API (PaymentIntents, Refunds)"]
+    subgraph External ["External"]
+        StripeAPI["Stripe API"]
     end
 
-    UI -->|"HTTP + Cookies"| CORS
+    UI --> CORS
     CORS --> RawBody
     CORS --> JSONBody
-    RawBody -->|"/payments/webhook"| PayCtrl
+    RawBody --> PayCtrl
     JSONBody --> AuthMid
     AuthMid --> AdminMid
     AuthMid --> UserCtrl
@@ -155,538 +121,303 @@ graph TB
     AdminMid --> ProdCtrl
     AdminMid --> OrderSvc
 
-    UserCtrl -->|"Mongoose ODM"| UserCol
-    ProdCtrl -->|"Mongoose ODM"| CommerceCol
-    CartCtrl -->|"Mongoose ODM"| CommerceCol
-    OrderSvc -->|"MongoDB Sessions / Transactions"| CommerceCol
-    WishCtrl -->|"Mongoose ODM"| CommerceCol
-    PayCtrl -->|"Mongoose ODM"| CommerceCol
+    UserCtrl --> Collections
+    ProdCtrl --> Collections
+    CartCtrl --> Collections
+    OrderSvc --> Collections
+    WishCtrl --> Collections
+    PayCtrl --> Collections
 
-    PayCtrl <-->|"Create Intent / Refunds"| StripeAPI
-    StripeAPI -->|"Async Webhooks"| PayCtrl
-    StripeElem <-->|"Confirm Card Payment"| StripeAPI
+    PayCtrl <--> StripeAPI
+    StripeAPI --> PayCtrl
+    StripeElem <--> StripeAPI
 ```
+
+### Checkout and Payment Flow
+
+1. The client sends `POST /payments/create-intent` with the shipping address and a `checkoutAttemptId`.
+2. The backend starts a MongoDB transaction, checks for an existing order with the same `userId` + `checkoutAttemptId`, validates active cart items, and decrements product stock where `stock >= quantity`.
+3. A `pending` order is created with `stockReserved: true`, ordered items are removed from the cart, and the transaction is committed.
+4. A Stripe `PaymentIntent` is created and linked to the order, returning `clientSecret` to the frontend to confirm payment via Stripe Elements.
+5. When Stripe sends `POST /payments/webhook`, the signature is verified against the raw request body, checked against `ProcessedEvent` for duplicates, and the order/payment status is updated (or reserved stock is restored if payment failed or was cancelled).
 
 ---
 
-## 🔄 High-Level Data Flow
-
-### 1. User Registration & Authentication
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Customer as User / Browser
-    participant API as Express API
-    participant Mongo as MongoDB
-
-    Customer->>API: POST /users/register { name, email, password }
-    API->>Mongo: User.findOne({ email })
-    Mongo-->>API: null (User not found)
-    API->>API: bcrypt.hash(password, 10)
-    API->>Mongo: User.create({ name, email, password, role })
-    API-->>Customer: 201 Created
-
-    Customer->>API: POST /users/login { email, password }
-    API->>Mongo: User.findOne({ email }).select("+password")
-    Mongo-->>API: User Document
-    API->>API: bcrypt.compare(password, hash)
-    API->>API: jwt.sign({ id, email, role }, JWT_SECRET)
-    API-->>Customer: 200 OK + Set-Cookie: token (HttpOnly, SameSite=Lax)
-```
-
-### 2. ACID-Compliant Checkout & Inventory Reservation Flow
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Customer as User / Browser
-    participant API as Express Backend
-    participant Mongo as MongoDB Replica Set
-    participant Stripe as Stripe Gateway
-
-    Customer->>API: POST /payments/create-intent { shippingAddress, checkoutAttemptId }
-    API->>Mongo: startSession() & startTransaction()
-    API->>Mongo: Check existing order (userId + checkoutAttemptId)
-    API->>Mongo: Fetch user cart & validate active products
-    loop For each item in cart
-        API->>Mongo: Product.updateOne({ _id, stock: { $gte: qty } }, { $inc: { stock: -qty } })
-        Note over API,Mongo: Fails transaction if stock is insufficient
-    end
-    API->>Mongo: Order.create(status: "pending", stockReserved: true)
-    API->>Mongo: Cart.updateOne($pull ordered items)
-    API->>Mongo: commitTransaction()
-    API->>Stripe: paymentIntents.create({ amount, currency: "inr", metadata })
-    API->>Mongo: Order.updateOne({ paymentIntentId: intent.id })
-    API-->>Customer: 200 OK { clientSecret, paymentIntentId, orderId }
-    Customer->>Stripe: stripe.confirmPayment({ elements, clientSecret })
-    Stripe-->>Customer: Redirect to /order-success
-```
-
-### 3. Stripe Asynchronous Webhook Processing
-```mermaid
-sequenceDiagram
-    autonumber
-    participant Stripe as Stripe Cloud
-    participant API as Backend Webhook Handler
-    participant Mongo as MongoDB
-
-    Stripe->>API: POST /payments/webhook (stripe-signature)
-    API->>API: stripe.webhooks.constructEvent(rawBody, signature, secret)
-    API->>Mongo: startSession() & startTransaction()
-    API->>Mongo: ProcessedEvent.findOne({ eventId, status: "completed" })
-    Note over API,Mongo: Event Deduplication Check
-    alt Already processed
-        API-->>Stripe: 200 OK (Early Exit)
-    else First delivery
-        API->>Mongo: ProcessedEvent.create({ eventId, type, status: "processing" })
-        alt payment_intent.succeeded
-            API->>Mongo: Order.updateOne(status: "processing", paymentStatus: "paid")
-            API->>Mongo: Payment.upsert({ paymentIntentId, status: "paid" })
-        else payment_intent.canceled
-            loop Restore reserved stock
-                API->>Mongo: Product.updateOne({ _id }, { $inc: { stock: qty } })
-            end
-            API->>Mongo: Order.updateOne(status: "cancelled", stockReserved: false)
-        end
-        API->>Mongo: ProcessedEvent.updateOne({ eventId, status: "completed" })
-        API->>Mongo: commitTransaction()
-        API-->>Stripe: 200 OK
-    end
-```
-
----
-
-## 📂 Repository Structure
+## Project Structure
 
 ```
 E_commerce_app/
-├── compose.yml                     # Docker Compose multi-service specification
-├── package.json                    # Workspace meta descriptor
-├── README.md                       # Comprehensive project handbook
-├── ARCHITECTURE.md                 # Deep-dive system architecture specification
-├── SYSTEM_DESIGN.md                # Principal-level system design analysis
-├── API_REFERENCE.md                # REST API documentation & contract schemas
-├── DEPLOYMENT.md                   # Production deployment & containerization guide
+├── README.md
+├── ARCHITECTURE.md
+├── SYSTEM_DESIGN.md
+├── API_REFERENCE.md
 │
-├── backend/                        # Node.js + Express 5 Backend Microservice
-│   ├── Dockerfile                  # Container build instructions for backend
-│   ├── index.js                    # Bootstrap entrypoint (dotenv initialisation)
-│   ├── server.js                   # Express application setup, middlewares & routes
-│   ├── package.json                # Backend dependencies and scripts
-│   │
-│   ├── config/                     # Database & integration clients
-│   │   ├── mongo.js                # Mongoose connection manager
-│   │   └── stripe.js               # Stripe API client instance
-│   │
-│   ├── controllers/                # Request validation and business orchestration
-│   │   ├── cart.controller.js      # Cart CRUD and stock checking
-│   │   ├── order.controller.js     # COD placement, cancellation & admin order management
-│   │   ├── payment.controller.js   # Stripe PaymentIntents & idempotent webhook handler
-│   │   ├── product.controller.js   # Catalog queries, search, pagination, and admin mutations
-│   │   ├── user.controller.js      # Registration, auth, JWT issuance, profile updates
-│   │   └── wishlist.controller.js  # Wishlist addition, listing, deletion
-│   │
-│   ├── middlewares/                # Custom express route interceptors
-│   │   ├── auth.middleware.js      # Cookie JWT verification & req.user injection
-│   │   └── admin.middleware.js     # Role-based access enforcement (role === 'admin')
-│   │
-│   ├── models/                     # MongoDB Mongoose Schema Layer
-│   │   └── mongo/                  # Mongoose Schemas
-│   │       ├── user.model.js       # User identity, credentials & roles
-│   │       ├── cart.mongo.js       # User Cart model
-│   │       ├── order.model.js      # Order model with compound unique indexes
-│   │       ├── payment.model.js    # Payment transaction ledger
-│   │       ├── processedEvent.model.js # Webhook idempotency event store
-│   │       ├── product.model.js    # Product catalog schema
-│   │       └── wishlist.model.js   # User wishlist schema
-│   │
-│   ├── routes/                     # Express Router definitions
-│   │   ├── admin.routes.js         # Protected administrative order routes
-│   │   ├── cart.routes.js          # Cart manipulation endpoints
-│   │   ├── getprofile.routes.js    # Authenticated user profile routes
-│   │   ├── login.routes.js         # Authentication session initiation
-│   │   ├── logout.routes.js        # Session revocation (cookie clearance)
-│   │   ├── order.routes.js         # Customer order management endpoints
-│   │   ├── payment.routes.js       # Stripe PaymentIntent creation
-│   │   ├── products.routes.js      # Public & admin product catalog endpoints
-│   │   ├── user.routes.js          # User registration route
-│   │   └── wishlist.routes.js      # Customer wishlist endpoints
-│   │
-│   ├── services/                   # Encapsulated reusable domain logic
-│   │   └── order.service.js        # Transactional cart-to-order pipeline & inventory locks
-│   │
-│   └── utils/                      # Helper utilities
-│       ├── searchHelper.js         # Regex query sanitizer for product search
-│       └── validateShippingAddress.js # Strict address schema & regex validator
+├── backend/
+│   ├── index.js
+│   ├── server.js
+│   ├── package.json
+│   ├── config/
+│   │   ├── mongo.js
+│   │   └── stripe.js
+│   ├── controllers/
+│   │   ├── cart.controller.js
+│   │   ├── order.controller.js
+│   │   ├── payment.controller.js
+│   │   ├── product.controller.js
+│   │   ├── user.controller.js
+│   │   └── wishlist.controller.js
+│   ├── middlewares/
+│   │   ├── admin.middleware.js
+│   │   └── auth.middleware.js
+│   ├── models/
+│   │   └── mongo/
+│   │       ├── cart.mongo.js
+│   │       ├── order.model.js
+│   │       ├── payment.model.js
+│   │       ├── processedEvent.model.js
+│   │       ├── product.model.js
+│   │       ├── review.model.js
+│   │       ├── user.model.js
+│   │       └── wishlist.model.js
+│   ├── routes/
+│   │   ├── admin.routes.js
+│   │   ├── cart.routes.js
+│   │   ├── getprofile.routes.js
+│   │   ├── login.routes.js
+│   │   ├── logout.routes.js
+│   │   ├── order.routes.js
+│   │   ├── payment.routes.js
+│   │   ├── products.routes.js
+│   │   ├── user.routes.js
+│   │   └── wishlist.routes.js
+│   ├── services/
+│   │   └── order.service.js
+│   └── utils/
+│       ├── searchHelper.js
+│       └── validateShippingAddress.js
 │
-└── frontend/                       # React 19 + Vite Frontend SPA
-    ├── index.html                  # HTML5 application root shell
-    ├── vite.config.js              # Vite bundler configuration
-    ├── package.json                # Frontend dependencies and dev scripts
-    │
-    └── src/                        # React Application Source
-        ├── main.jsx                # Application DOM mounting
-        ├── App.jsx                 # Top-level application wrapper
-        │
-        ├── assets/                 # Static brand assets & category images
-        ├── components/             # Reusable presentation components
-        │   ├── Navbar.jsx          # Dynamic global navigation & user dropdown
-        │   ├── ProductCard.jsx     # Card component for catalog display
-        │   ├── OrderCard.jsx       # Order presentation card with cancellation toggle
-        │   └── home/               # Homepage domain components (Hero, Featured, etc.)
-        │
-        ├── context/                # Global React State Providers
-        │   ├── AuthContext.jsx     # Authentication lifecycle & session state
-        │   └── CartContext.jsx     # Cart operations, quantity mutations, and subtotal
-        │
-        ├── pages/                  # Routed application views
-        │   ├── Home.jsx            # Landing page with hero banner & sections
-        │   ├── Login.jsx           # Customer & admin authentication
-        │   ├── Register.jsx        # Account registration
-        │   ├── Products.jsx        # Filterable & searchable product directory
-        │   ├── ProductDetails.jsx  # Gallery view, inventory status, and add-to-cart
-        │   ├── Cart.jsx            # Line-item review & quantity modifiers
-        │   ├── Checkout.jsx        # Multi-field address validation & payment selection
-        │   ├── Payment.jsx         # Stripe Elements container
-        │   ├── PaymentForm.jsx     # Stripe PaymentElement submission handler
-        │   ├── OrderSuccess.jsx    # Post-checkout confirmation
-        │   ├── OrderHistory.jsx    # Customer order audit log
-        │   ├── OrderDetails.jsx    # Deep order inspect & cancellation view
-        │   ├── Wishlist.jsx        # Saved products view
-        │   ├── Profile.jsx         # Contact information editor
-        │   └── admin/              # Administrative Management Pages
-        │       ├── AddProduct.jsx  # Product catalog creation form
-        │       ├── AdminOrders.jsx # State-machine transition control panel
-        │       ├── AdminProducts.jsx # Inventory toggling and edit access
-        │       └── EditProduct.jsx # Catalog detail editor
-        │
-        ├── routes/                 # Navigation Guards & Routing tree
-        │   ├── AppRoutes.jsx       # Route declarations
-        │   └── ProtectedRoute.jsx  # Authentication gatekeeper
-        │
-        ├── services/               # API Clients
-        │   └── api.js              # Axios instance configured with baseURL & cookies
-        │
-        └── styles/                 # Modular CSS stylesheets
+└── frontend/
+    ├── index.html
+    ├── vite.config.js
+    ├── package.json
+    ├── public/
+    └── src/
+        ├── main.jsx
+        ├── App.jsx
+        ├── assets/
+        ├── components/
+        │   ├── Navbar.jsx
+        │   ├── OrderCard.jsx
+        │   ├── ProductCard.jsx
+        │   └── home/
+        ├── context/
+        │   ├── AuthContext.jsx
+        │   └── CartContext.jsx
+        ├── pages/
+        │   ├── Cart.jsx
+        │   ├── Checkout.jsx
+        │   ├── Home.jsx
+        │   ├── Login.jsx
+        │   ├── OrderDetails.jsx
+        │   ├── OrderHistory.jsx
+        │   ├── OrderSuccess.jsx
+        │   ├── Payment.jsx
+        │   ├── PaymentForm.jsx
+        │   ├── ProductDetails.jsx
+        │   ├── Products.jsx
+        │   ├── Profile.jsx
+        │   ├── Register.jsx
+        │   ├── Wishlist.jsx
+        │   └── admin/
+        │       ├── AddProduct.jsx
+        │       ├── AdminDashboard.jsx
+        │       ├── AdminOrders.jsx
+        │       ├── AdminProducts.jsx
+        │       └── EditProduct.jsx
+        ├── routes/
+        │   ├── AppRoutes.jsx
+        │   └── ProtectedRoute.jsx
+        ├── services/
+        │   └── api.js
+        ├── styles/
+        └── utils/
+            └── imageHelper.js
 ```
 
 ---
 
-## 🗄️ Database Architecture
+## Database Models
 
-Nexora's unified MongoDB schema stores all entities in a single database. User ObjectIds act as the foreign key linking users to their carts, orders, and wishlists:
+All collections are stored in MongoDB via Mongoose (`backend/models/mongo/`):
 
-```mermaid
-erDiagram
-    MONGO_USERS ||--o{ MONGO_CARTS : "owns"
-    MONGO_USERS ||--o{ MONGO_ORDERS : "places"
-    MONGO_USERS ||--o{ MONGO_WISHLISTS : "saves"
-    MONGO_ORDERS ||--o{ MONGO_PAYMENTS : "reconciled_by"
-    MONGO_PRODUCTS ||--o{ MONGO_CARTS : "referenced_in"
-    MONGO_PRODUCTS ||--o{ MONGO_ORDERS : "snapshotted_in"
-
-    MONGO_USERS {
-        ObjectId _id PK
-        string name
-        string email UK
-        string password "bcrypt hash (select: false)"
-        string role "user | admin"
-        string phone "optional"
-        timestamp createdAt
-        timestamp updatedAt
-    }
-
-    MONGO_PRODUCTS {
-        ObjectId _id PK
-        string name
-        int price "Minor units (paise)"
-        int stock "Safe integer"
-        boolean isActive "Indexed"
-        string[] images
-        timestamp createdAt
-    }
-
-    MONGO_CARTS {
-        ObjectId _id PK
-        ObjectId userId "References MONGO_USERS"
-        Array items "Array of { productId, quantity }"
-        timestamp updatedAt
-    }
-
-    MONGO_ORDERS {
-        ObjectId _id PK
-        ObjectId userId "Indexed"
-        string checkoutAttemptId "Compound Unique Key"
-        string paymentIntentId "Sparse Unique Index"
-        int totalAmount "Minor units"
-        int shippingAmount "Minor units"
-        string paymentMethod "COD | Stripe"
-        string paymentStatus "pending | paid | failed | refunded"
-        string orderStatus "pending | processing | shipped | delivered | cancelled"
-        boolean stockReserved "Tracks inventory allocation"
-        object shippingAddress
-        Array items "Snapshot of { productId, name, price, quantity, image }"
-    }
-
-    MONGO_PAYMENTS {
-        ObjectId _id PK
-        ObjectId orderId FK "References Order"
-        string paymentIntentId UK "Stripe PI ID"
-        int amount "Minor units"
-        string currency "inr"
-        string status "paid | refunded | failed"
-        string gateway "Stripe | COD"
-        object rawMetadata
-    }
-
-    MONGO_PROCESSED_EVENTS {
-        ObjectId _id PK
-        string eventId UK "Stripe Event ID"
-        string eventType
-        string status "processing | completed | failed"
-        date processedAt
-    }
-
-    MONGO_WISHLISTS {
-        ObjectId _id PK
-        ObjectId userId UK "References MONGO_USERS"
-        Array items "Array of { productId }"
-    }
-```
+- **User**: `name`, `email` (unique), `password` (bcrypt hash, excluded by default), `role` (`user` or `admin`), `phone`
+- **Product**: `name`, `description`, `category`, `brand`, `price` (stored as integer minor units), `stock`, `isActive`, `images`
+- **Cart**: `userId`, `items` (`productId`, `quantity`)
+- **Order**: `userId`, `checkoutAttemptId`, `paymentIntentId`, `totalAmount`, `shippingAmount`, `paymentMethod` (`COD` or `Stripe`), `paymentStatus`, `orderStatus`, `stockReserved`, `shippingAddress`, `items` (price/product snapshot at purchase time)
+- **Payment**: `orderId`, `paymentIntentId`, `amount`, `currency`, `status`, `gateway`, `rawMetadata`
+- **ProcessedEvent**: `eventId`, `eventType`, `status`, `processedAt` (used for Stripe webhook idempotency)
+- **Wishlist**: `userId`, `items` (`productId`)
+- **Review**: Product review schema
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
-- **Node.js**: `v20.x` or `v22.x LTS`
-- **npm**: `v10.x+`
-- **MongoDB**: `v6.0+` or `v7.0+` replica set (transactions require replica sets)
-- **Stripe Account**: API test keys (`pk_test_...` and `sk_test_...`)
 
----
+- Node.js (v20 or v22 recommended)
+- npm
+- MongoDB running as a replica set (required for multi-document transactions) or a MongoDB Atlas cluster
+- A Stripe account for test API keys (`pk_test_...` and `sk_test_...`)
 
 ### Installation
 
-1. **Clone the repository**:
-   ```bash
-   git clone https://github.com/your-username/nexora-ecommerce.git
-   cd nexora-ecommerce
-   ```
+Clone the repository and install dependencies for both backend and frontend:
 
-2. **Install Backend Dependencies**:
-   ```bash
-   cd backend
-   npm install
-   ```
+```bash
+git clone <your-repo-url>
+cd E_commerce_app
+```
 
-3. **Install Frontend Dependencies**:
-   ```bash
-   cd ../frontend
-   npm install
-   ```
+Backend:
 
----
+```bash
+cd backend
+npm install
+```
+
+Frontend:
+
+```bash
+cd ../frontend
+npm install
+```
 
 ### Environment Variables
 
-#### Backend Configuration (`backend/.env`)
-Create a `.env` file in the `backend/` directory:
+Create `backend/.env`:
 
 ```env
-# Server Configuration
 PORT=3000
 NODE_ENV=development
 
-# MongoDB Database (Must support Replica Sets for Transactions)
+# MongoDB connection string (replica set required for transactions)
 MONGO_URI=mongodb://localhost:27017/e_commerce?replicaSet=rs0
 
-# JWT Authentication
-JWT_SECRET=your_super_secret_jwt_key_change_in_production
+# Frontend origin allowed by CORS
+CLIENT_URL=http://localhost:5173
 
-# Stripe Payments
-STRIPE_SECRET_KEY=sk_test_REPLACE_WITH_YOUR_KEY
-STRIPE_WEBHOOK_SECRET=whsec_REPLACE_WITH_YOUR_KEY
+# JWT signing secret
+JWT_SECRET=change_this_to_a_long_random_secret
+
+# Stripe keys
+STRIPE_SECRET_KEY=sk_test_your_secret_key
+STRIPE_WEBHOOK_SECRET=whsec_your_webhook_secret
 ```
 
-#### Frontend Configuration (`frontend/.env`)
-Create a `.env` file in the `frontend/` directory:
+Create `frontend/.env`:
 
 ```env
-# Stripe Client Publishable Key
-VITE_STRIPE_PUBLISHABLE_KEY=pk_test_REPLACE_WITH_YOUR_KEY
+VITE_API_URL=http://localhost:3000
+VITE_STRIPE_PUBLISHABLE_KEY=pk_test_your_publishable_key
 ```
-
----
 
 ### Running Locally
 
-1. **Start the Backend API Server**:
-   ```bash
-   cd backend
-   npm start
-   # Or with auto-reload:
-   npx nodemon index.js
-   ```
-   *The server runs at: `http://localhost:3000`*
-
-2. **Start the Frontend Vite Dev Server**:
-   ```bash
-   cd ../frontend
-   npm run dev
-   ```
-   *The application opens at: `http://localhost:5173`*
-
-3. **Forward Stripe Webhooks (Optional for local testing)**:
-   Install the [Stripe CLI](https://stripe.com/docs/stripe-cli) and run:
-   ```bash
-   stripe listen --forward-to localhost:3000/payments/webhook
-   ```
-   Copy the printed signing secret into `STRIPE_WEBHOOK_SECRET` in `backend/.env`.
-
----
-
-### Docker Setup
-
-The project includes container specifications via `compose.yml`:
+1. Start the backend server:
 
 ```bash
-docker compose up -d mongodb
+cd backend
+npm start
 ```
 
-*Note: For detailed Docker production instructions, multi-stage containerization, and networking setup, refer to [DEPLOYMENT.md](DEPLOYMENT.md).*
+Or with nodemon for auto-reload:
+
+```bash
+npx nodemon index.js
+```
+
+The API will run at `http://localhost:3000`.
+
+2. Start the frontend dev server in another terminal:
+
+```bash
+cd frontend
+npm run dev
+```
+
+The frontend will run at `http://localhost:5173`.
+
+3. (Optional) Forward Stripe webhooks locally using the Stripe CLI:
+
+```bash
+stripe listen --forward-to localhost:3000/payments/webhook
+```
+
+Copy the webhook signing secret printed by the CLI into `STRIPE_WEBHOOK_SECRET` in `backend/.env`.
 
 ---
 
-## 📡 API Overview
+## API Endpoints
 
-| Area | Method | Endpoint | Access | Purpose |
+| Area | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| **Auth** | `POST` | `/users/register` | Public | Register new customer account |
-| **Auth** | `POST` | `/users/login` | Public | Authenticate user & issue HTTP-Only JWT cookie |
-| **Auth** | `POST` | `/users/logout` | Authenticated | Clear session cookie |
-| **Profile** | `GET` | `/users/profile` | Authenticated | Retrieve current user profile |
-| **Profile** | `PUT` | `/users/profile` | Authenticated | Update user name and phone |
-| **Products** | `GET` | `/product` | Public | Paginated product search, category filtering & sorting |
-| **Products** | `GET` | `/product/categories` | Public | List all distinct product categories |
-| **Products** | `GET` | `/product/:id` | Public | Fetch product detail by ID |
-| **Admin** | `POST` | `/product` | Admin | Create product in catalog |
-| **Admin** | `PUT` | `/product/:id` | Admin | Update product details or toggle `isActive` |
-| **Admin** | `DELETE`| `/product/:id` | Admin | Remove product from catalog |
-| **Admin** | `GET` | `/product/admin/all` | Admin | Fetch all products including deactivated items |
-| **Cart** | `GET` | `/cart` | Authenticated | Retrieve active cart with populated product data |
-| **Cart** | `POST` | `/cart` | Authenticated | Add item to cart or increment quantity |
-| **Cart** | `PUT` | `/cart/:productId` | Authenticated | Update cart item quantity |
-| **Cart** | `DELETE`| `/cart/:productId`| Authenticated | Remove product from cart |
-| **Orders** | `POST` | `/order` | Authenticated | Place Cash-On-Delivery (COD) order |
-| **Orders** | `GET` | `/order` | Authenticated | List all customer orders |
-| **Orders** | `GET` | `/order/:orderId` | Authenticated | Retrieve customer order detail (ownership guarded) |
-| **Orders** | `PUT` | `/order/cancel/:orderId` | Authenticated | Cancel order, refund Stripe charge, restore stock |
-| **Admin** | `GET` | `/admin/order` | Admin | List all orders across all users |
-| **Admin** | `PUT` | `/admin/order/:orderId`| Admin | Enforce order status transition (`processing`, `shipped`) |
-| **Payments**| `POST` | `/payments/create-intent`| Authenticated | Reserve inventory & create Stripe PaymentIntent |
-| **Payments**| `POST` | `/payments/webhook` | Stripe Only | Webhook receiver with cryptographic signature validation |
-| **Wishlist**| `GET` | `/wishlist` | Authenticated | Retrieve saved products |
-| **Wishlist**| `POST` | `/wishlist/:productId` | Authenticated | Add product to wishlist |
-| **Wishlist**| `DELETE`| `/wishlist/:productId`| Authenticated | Remove product from wishlist |
+| Auth | `POST` | `/users/register` | Public | Register a new user |
+| Auth | `POST` | `/users/login` | Public | Login and set HTTP-only JWT cookie |
+| Auth | `POST` | `/users/logout` | Authenticated | Clear auth cookie |
+| Profile | `GET` | `/users/profile` | Authenticated | Get logged-in user profile |
+| Profile | `PUT` | `/users/profile` | Authenticated | Update name and phone |
+| Products | `GET` | `/product` | Public | List products with search, filter, sort, pagination |
+| Products | `GET` | `/product/categories` | Public | List distinct product categories |
+| Products | `GET` | `/product/:id` | Public | Get single product details |
+| Admin | `POST` | `/product` | Admin | Create a product |
+| Admin | `PUT` | `/product/:id` | Admin | Update a product or toggle `isActive` |
+| Admin | `DELETE` | `/product/:id` | Admin | Delete a product |
+| Admin | `GET` | `/product/admin/all` | Admin | List all products including inactive ones |
+| Cart | `GET` | `/cart` | Authenticated | Get current user's cart |
+| Cart | `POST` | `/cart` | Authenticated | Add item to cart or update quantity |
+| Cart | `PUT` | `/cart/:productId` | Authenticated | Update item quantity in cart |
+| Cart | `DELETE` | `/cart/:productId` | Authenticated | Remove item from cart |
+| Orders | `POST` | `/order` | Authenticated | Place a Cash on Delivery order |
+| Orders | `GET` | `/order` | Authenticated | List current user's orders |
+| Orders | `GET` | `/order/:orderId` | Authenticated | Get order details |
+| Orders | `PUT` | `/order/cancel/:orderId` | Authenticated | Cancel order, restore stock, refund if paid |
+| Admin | `GET` | `/admin/order` | Admin | List all orders |
+| Admin | `PUT` | `/admin/order/:orderId` | Admin | Update order status |
+| Payments | `POST` | `/payments/create-intent` | Authenticated | Reserve stock and create Stripe PaymentIntent |
+| Payments | `POST` | `/payments/webhook` | Stripe | Handle Stripe webhook events |
+| Wishlist | `GET` | `/wishlist` | Authenticated | Get saved wishlist items |
+| Wishlist | `POST` | `/wishlist/:productId` | Authenticated | Add product to wishlist |
+| Wishlist | `DELETE` | `/wishlist/:productId` | Authenticated | Remove product from wishlist |
 
-*For complete payload contracts, validation constraints, and cURL examples, see [API_REFERENCE.md](API_REFERENCE.md).*
-
----
-
-## 🔒 Security Architecture
-
-1. **HttpOnly Cookie Authentication**:
-   JWT tokens are stored inside `httpOnly`, `sameSite: "lax"` cookies, protecting tokens from malicious client-side script exfiltration (`document.cookie` is blind to the token).
-2. **NoSQL Injection Defense**:
-   All database queries use Mongoose's typed schema layer and parameterized query builders, completely neutralizing NoSQL injection vectors.
-3. **Webhook Signature Cryptography**:
-   Stripe webhooks are intercepted as raw byte buffers (`express.raw({ type: "application/json" })`) before JSON parsing, allowing `stripe.webhooks.constructEvent()` to cryptographically verify HMAC signatures.
-4. **Idempotent Webhook Consumer**:
-   A dedicated `ProcessedEvent` collection enforces single-execution semantics. Even if Stripe sends duplicate webhook events, identical events exit without side effects.
-5. **Ownership Guards on Resources**:
-   Endpoints querying sensitive customer records (e.g., `GET /order/:orderId`, `PUT /order/cancel/:orderId`, `GET /cart`) filter by `userId: req.user.id`, preventing Insecure Direct Object Reference (IDOR) attacks.
+See [API_REFERENCE.md](API_REFERENCE.md) for request/response schemas and examples.
 
 ---
 
-## ⚡ Performance & Scalability
+## Security Notes
 
-- **Compound Indexing**:
-  MongoDB order queries leverage compound indexes `{ userId: 1, checkoutAttemptId: 1 }` and sparse unique indexes `{ paymentIntentId: 1 }` for near-instant $O(1)$ lookups.
-- **MongoDB Connection Pooling**:
-  Mongoose manages a built-in connection pool via `mongoose.connect()`, reusing connections across requests and preventing connection thrashing under high load.
-- **Lazy Image Loading**:
-  Product thumbnails and gallery views utilize native browser `loading="lazy"` attributes, minimizing initial page load weight.
-- **Client-Side Debouncing & Memoization**:
-  Frontend cart state utilizes React's `useCallback` to ensure stable references across rerenders and prevent redundant network calls.
+- JWT tokens are stored in `httpOnly`, `sameSite: "lax"` cookies rather than `localStorage`.
+- Stripe webhook routes receive the raw request buffer (`express.raw({ type: "application/json" })`) before `express.json()` so `stripe.webhooks.constructEvent()` can verify the signature.
+- Webhook deliveries are recorded in `ProcessedEvent` to prevent duplicate execution.
+- User-scoped endpoints (cart, orders, wishlist) filter queries by `req.user.id`.
 
 ---
 
-## 🧪 Testing Strategy
+## Known Issues
 
-1. **Unit Testing**:
-   - Validation suites for `validateShippingAddress.js` (testing postal code and 10-digit phone patterns).
-   - Password hashing and verification via Bcrypt.
-2. **Integration Testing**:
-   - Order placement pipeline inside MongoDB sessions.
-   - Idempotent checkout attempt verification with duplicate `checkoutAttemptId` payloads.
-3. **End-to-End (E2E) & Webhook Mocking**:
-   - Stripe CLI webhook triggers (`stripe trigger payment_intent.succeeded`).
-   - Order cancellation and inventory refund reconciliation tests.
+- **Frontend logout path mismatch**: `AuthContext.jsx` calls `api.post("/logout")`, whereas the backend mounts the logout route under `/users/logout`.
+- **Minor currency unit consistency**: Some parts of the backend store prices in minor units (paise) while certain frontend product views display prices without dividing by 100, and shipping defaults differ between frontend (`50`) and backend (`5000`).
 
 ---
 
-## 🔍 Known Issues & Code Smells
+## License
 
-During our comprehensive architecture review, the following discrepancies were identified in the codebase:
-
-1. **Monetary Unit Mismatch**:
-   - The backend defines prices in minor units (paise/cents), and `OrderDetails.jsx` divides by 100 (`amount / 100`).
-   - However, `ProductCard.jsx`, `ProductDetails.jsx`, and `AddProduct.jsx` display prices directly in whole currency without transformation.
-   - `Checkout.jsx` adds `shipping = 50`, while the backend defaults to `5000` paise.
-2. **Product Schema Attribute Drift**:
-   - `product.model.js` schema does not formally define `category`, `brand`, or `description`.
-   - While `product.controller.js` and `AddProduct.jsx` operate on these fields, Mongoose strict mode may strip them unless relaxed.
-3. **Frontend Logout Endpoint Mismatch**:
-   - `AuthContext.jsx` executes `api.post("/logout")`, but `server.js` mounts the route at `/users/logout`.
-4. **Frontend Admin Guard Missing**:
-   - `ProtectedRoute.jsx` checks only if the user is authenticated, not if `user.role === 'admin'`, allowing regular users to view admin routes client-side (though the backend blocks operations with 403).
-5. **Stripe Import Case Sensitivity**:
-   - `backend/config/stripe.js` imports from `'Stripe'` (uppercase), which causes runtime resolution errors on Linux/Docker environments.
-
-*For detailed code-level remediation steps, consult [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md).*
+ISC
 
 ---
 
-## 🗺️ Roadmap & Enhancements
+## Additional Documentation
 
-- [ ] **Unified Unit Handling**: Refactor frontend and backend to strictly enforce ISO minor currency units across all display and submission layers.
-- [ ] **Redis Caching**: Integrate Redis to cache product catalog pages and category listings with automated cache eviction.
-- [ ] **Role-Based Frontend Guards**: Implement an explicit `<AdminRoute />` wrapper in React Router.
-- [ ] **Elasticsearch / Meilisearch**: Migrate search queries from MongoDB regex to a dedicated typo-tolerant search engine.
-- [ ] **Automated CI/CD Pipeline**: GitHub Actions workflow for linting, testing, and automated Docker image deployment.
-
----
-
-## 🤝 Contributing Guidelines
-
-1. **Fork the Repository**: Create your feature branch (`git checkout -b feature/AmazingFeature`).
-2. **Commit Your Changes**: Follow conventional commits (`git commit -m 'feat: add stripe refund verification'`).
-3. **Push to the Branch**: (`git push origin feature/AmazingFeature`).
-4. **Open a Pull Request**: Provide a detailed summary of your changes, referencing any open issues.
-
----
-
-## 📄 License
-
-This project is licensed under the **ISC License**. See the `LICENSE` file for details.
-
----
-
-## 📚 Supplementary Documentation
-
-To explore the architecture, APIs, and production deployment in greater detail:
-
-- 🏛️ [**ARCHITECTURE.md**](ARCHITECTURE.md) — Comprehensive architectural patterns, component topology, and flow diagrams.
-- 📐 [**SYSTEM_DESIGN.md**](SYSTEM_DESIGN.md) — Distributed transaction design, idempotency mechanics, concurrency control, and code smell analysis.
-- 📖 [**API_REFERENCE.md**](API_REFERENCE.md) — Exhaustive REST API contract with schemas, validation rules, and cURL examples.
-- 🚢 [**DEPLOYMENT.md**](DEPLOYMENT.md) — Multi-stage Docker builds, production Nginx configuration, and cloud deployment guides.
+- [ARCHITECTURE.md](ARCHITECTURE.md) - System architecture and component flows
+- [SYSTEM_DESIGN.md](SYSTEM_DESIGN.md) - Transaction design, idempotency, and concurrency notes
+- [API_REFERENCE.md](API_REFERENCE.md) - Full REST API reference
